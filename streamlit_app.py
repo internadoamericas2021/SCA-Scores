@@ -1,119 +1,74 @@
 import streamlit as st
 import datetime
 
-# --- CONFIGURACIÓN DE LA APP ---
-st.set_page_config(page_title="SCA-Scores", page_icon="🫀", layout="centered")
+st.set_page_config(page_title="SCA-Scores", page_icon="🫀")
+st.markdown("<style>.stButton>button{width:100%;border-radius:10px;height:3.5em;background-color:#e63946;color:white;font-weight:bold;}</style>", unsafe_allow_html=True)
 
-# --- ESTILO PERSONALIZADO ---
-st.markdown("""
-    <style>
-    .stButton>button { width: 100%; border-radius: 10px; height: 3.5em; background-color: #e63946; color: white; font-weight: bold; border: none; }
-    .stButton>button:hover { background-color: #ba2d3a; color: white; }
-    .main { background-color: #0e1117; }
-    </style>
-    """, unsafe_allow_html=True) # <-- Aquí estaba el error corregido
+if 'h' not in st.session_state: st.session_state.h = []
+if 'p' not in st.session_state: st.session_state.p = "menu"
+if 'pts' not in st.session_state: st.session_state.pts, st.session_state.step = 0, 0
 
-# --- INICIALIZACIÓN DE VARIABLES (Memoria de la app) ---
-if 'historial' not in st.session_state:
-    st.session_state.historial = []
-if 'pantalla' not in st.session_state:
-    st.session_state.pantalla = "menu"
-if 'puntos' not in st.session_state:
-    st.session_state.puntos = 0
-if 'paso' not in st.session_state:
-    st.session_state.paso = 0
-
-# --- FUNCIONES ---
-def ir_a(nombre_pantalla):
-    st.session_state.pantalla = nombre_pantalla
-    st.session_state.puntos = 0
-    st.session_state.paso = 0
+def nav(pantalla):
+    st.session_state.p, st.session_state.pts, st.session_state.step = pantalla, 0, 0
     st.rerun()
 
-def guardar_y_volver(nombre_escala, puntos_finales):
-    hora = datetime.datetime.now().strftime("%H:%M")
-    st.session_state.historial.append({
-        "hora": hora, 
-        "paciente": "Paciente Ref.", 
-        "escala": nombre_escala, 
-        "puntos": puntos_finales
-    })
-    ir_a("menu")
+def save(esc, pto, r=""):
+    st.session_state.h.append({"t": datetime.datetime.now().strftime("%H:%M"), "e": esc, "p": pto, "r": r})
+    nav("menu")
 
-# --- PANTALLA: MENÚ PRINCIPAL ---
-if st.session_state.pantalla == "menu":
+if st.session_state.p == "menu":
     st.title("🫀 SCA-Scores")
-    st.subheader("Estratificación de Riesgo")
-    
-    col1, col2 = st.columns(2)
-    with col1:
-        if st.button("📏 TIMI Score"): ir_a("timi_select")
-        if st.button("📈 GRACE Score"): st.info("Módulo GRACE en desarrollo...")
-    with col2:
-        if st.button("🧬 HEART Score"): ir_a("heart")
-        if st.button("🫁 Killip & Kimball"): ir_a("kk")
-
+    c1, c2 = st.columns(2)
+    with c1:
+        if st.button("📏 TIMI"): nav("t_sel")
+        if st.button("🧬 HEART"): nav("heart")
+    with c2:
+        if st.button("📈 GRACE"): st.warning("Próximamente")
+        if st.button("🫁 Killip"): nav("kk")
     st.write("---")
-    st.subheader("📋 Pacientes Evaluados")
-    if not st.session_state.historial:
-        st.caption("No hay evaluaciones recientes.")
-    else:
-        for item in reversed(st.session_state.historial):
-            st.write(f"🕒 **{item['hora']}** | {item['escala']}: `{item['puntos']} pts`")
+    st.subheader("📋 Historial")
+    for i in reversed(st.session_state.h):
+        st.write(f"🕒 {i['t']} - **{i['e']}**: {i['p']} pts {i['r']}")
 
-# --- PANTALLA: KILLIP & KIMBALL (Visual) ---
-elif st.session_state.pantalla == "kk":
-    if st.button("⬅️ Volver"): ir_a("menu")
-    st.title("Clasificación Killip & Kimball")
-    st.write("Seleccione el estado clínico del paciente:")
-    
-    # Tarjetas Visuales
-    opciones = [
-        ("I", "Sin signos de falla cardíaca.", 0, "🫁"),
-        ("II", "Estertores basales, S3.", 20, "💧"),
-        ("III", "Edema agudo de pulmón.", 39, "🌊"),
-        ("IV", "Shock cardiogénico (PAS < 90).", 59, "⚠️")
+elif st.session_state.p == "kk":
+    if st.button("⬅️"): nav("menu")
+    opts = [("I","Limpio",0,"🫁"),("II","S3/Estertores",20,"💧"),("III","EAP",39,"🌊"),("IV","Shock",59,"⚠️")]
+    for cl, de, pt, ic in opts:
+        if st.button(f"{ic} Clase {cl}: {de}"): save(f"Killip {cl}", pt)
+
+elif st.session_state.p == "heart":
+    if st.button("⬅️"): nav("menu")
+    qs = [
+        ("Historia", [("Leve",0),("Mod",1),("Alta",2)]),
+        ("ECG", [("Normal",0),("Inesp",1),("ST dep",2)]),
+        ("Edad", [("<45",0),("45-64",1),(">=65",2)]),
+        ("Riesgo", [("0",0),("1-2",1),(">=3",2)]),
+        ("Tropo", [("Normal",0),("1-3x",1),(">3x",2)])
     ]
-    
-    for clase, desc, pts, icono in opciones:
-        if st.button(f"{icono} Clase {clase}: {desc}"):
-            guardar_y_volver(f"Killip {clase}", pts)
-
-# --- PANTALLA: SELECCIÓN TIMI ---
-elif st.session_state.pantalla == "timi_select":
-    if st.button("⬅️ Volver"): ir_a("menu")
-    st.title("Selección de Escala TIMI")
-    st.write("¿Cómo está el segmento ST en el ECG?")
-    if st.button("SCASEST (Sin Elevación del ST)"):
-        st.session_state.tipo_timi = "NSTEMI"
-        st.session_state.pantalla = "timi_run"
-        st.rerun()
-    if st.button("SCACEST (Con Elevación del ST)"):
-        st.session_state.tipo_timi = "STEMI"
-        st.session_state.pantalla = "timi_run"
-        st.rerun()
-
-# --- LÓGICA DE PREGUNTAS (Para TIMI y HEART) ---
-elif st.session_state.pantalla == "timi_run":
-    preguntas_nstemi = [
-        "¿Edad ≥ 65 años?", "¿≥ 3 Factores de Riesgo Coronario?", 
-        "¿Estenosis coronaria conocida ≥ 50%?", "¿Cambios en el ST ≥ 0.5mm?",
-        "¿≥ 2 episodios de angina en 24h?", "¿Uso de AAS en últimos 7 días?",
-        "¿Marcadores cardíacos elevados?"
-    ]
-    
-    if st.session_state.paso < len(preguntas_nstemi):
-        st.subheader(f"Paso {st.session_state.paso + 1} de {len(preguntas_nstemi)}")
-        st.info(preguntas_nstemi[st.session_state.paso])
-        col_si, col_no = st.columns(2)
-        if col_si.button("SÍ"):
-            st.session_state.puntos += 1
-            st.session_state.paso += 1
-            st.rerun()
-        if col_no.button("NO"):
-            st.session_state.paso += 1
-            st.rerun()
+    if st.session_state.step < len(qs):
+        st.subheader(qs[st.session_state.step][0])
+        for txt, v in qs[st.session_state.step][1]:
+            if st.button(txt):
+                st.session_state.pts += v
+                st.session_state.step += 1
+                st.rerun()
     else:
-        st.success(f"Puntaje Total: {st.session_state.puntos} puntos")
-        if st.button("Guardar y Finalizar"):
-            guardar_y_volver(f"TIMI {st.session_state.tipo_timi}", st.session_state.puntos)
+        res = "Bajo" if st.session_state.pts<=3 else "Intermedio" if st.session_state.pts<=6 else "Alto"
+        st.success(f"HEART: {st.session_state.pts} ({res})")
+        if st.button("Guardar"): save("HEART", st.session_state.pts, f"({res})")
+
+elif st.session_state.p == "t_sel":
+    if st.button("⬅️"): nav("menu")
+    if st.button("SCASEST (NSTEMI)"): st.session_state.tipo="NSTEMI"; nav("t_run")
+    if st.button("SCACEST (STEMI)"): st.session_state.tipo="STEMI"; nav("t_run")
+
+elif st.session_state.p == "t_run":
+    if st.button("⬅️"): nav("t_sel")
+    txts = ["Edad >=65?","3+ Factores?","Estenosis >=50?","Cambios ST?","Angina >=2/24h?","AAS 7d?","Enzimas (+)?"]
+    if st.session_state.step < len(txts):
+        st.info(txts[st.session_state.step])
+        if st.button("SÍ"): st.session_state.pts += 1; st.session_state.step += 1; st.rerun()
+        if st.button("NO"): st.session_state.step += 1; st.rerun()
+    else:
+        st.success(f"TIMI {st.session_state.tipo}: {st.session_state.pts}")
+        if st.button("Guardar"): save(f"TIMI {st.session_state.tipo}", st.session_state.pts)
